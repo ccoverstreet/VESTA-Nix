@@ -1,0 +1,130 @@
+{
+  description = "A very basic flake";
+
+  inputs = {
+    nixpkgs.url = "https://channels.nixos.org/nixpkgs-unstable/nixexprs.tar.zst";
+    nixpkgs-2605.url = "https://channels.nixos.org/nixos-26.05/nixexprs.tar.zst";
+  };
+
+  outputs = inputs: {
+    packages = inputs.nixpkgs.lib.genAttrs [ "x86_64-linux" ] (system: 
+    with import inputs.nixpkgs {
+      inherit system;
+      config.allowUnfree = true;
+    };
+    let
+      gtk2 = inputs.nixpkgs-2605.legacyPackages.${system}.gtk2;
+      pname = "vesta-viewer";
+      version = "3.5.8";
+      meta = {
+        description = "3D visualization program for structural models, volumetric data such as electron/nuclear densities, and crystal morphologies";
+        homepage = "https://jp-minerals.org/vesta/";
+        license = lib.licenses.unfree;
+        downloadPage = "https://jp-minerals.org/vesta/en/download.html";
+        sourceProvenance = with lib.sourceTypes; [ binaryNativeCode ];
+        platforms = [
+          "x86_64-linux"
+          ];
+          maintainers = with lib.maintainers; [
+          ulysseszhan
+          layzyoldman
+          ];
+          mainProgram = "VESTA";
+        };
+
+        linuxArgs = {
+          nativeBuildInputs = [
+            copyDesktopItems
+            autoPatchelfHook
+            wrapGAppsHook3
+            makeWrapper
+          ];
+          buildInputs = [
+            glib
+            gsettings-desktop-schemas
+            libGL
+            libGLU
+            libgcc
+            gtk3
+            gtk2
+            temurin-jre-bin
+            libxxf86vm
+            libxtst
+          ];
+
+    # Prevent wrapGAppsHook3 from auto-wrapping binaries.
+    dontWrapGApps = true;
+
+    src = fetchzip {
+      url = "https://jp-minerals.org/vesta/archives/${version}/VESTA-gtk3.tar.bz2";
+      hash = "sha256-Dm4exMUgNZ6Sh8dVhsvLZGS38UXxe9t+9s3ttBQajGg=";
+    };
+
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out/lib/VESTA
+      cp -r * $out/lib/VESTA
+
+      mkdir -p $out/bin
+      ln -s $out/lib/VESTA/VESTA{-core,-gui} -t $out/bin
+
+      mkdir -p $out/share/icons/hicolor/{128x128,256x256}/apps
+      ln -s $out/lib/VESTA/img/logo.png $out/share/icons/hicolor/128x128/apps/VESTA.png
+      ln -s $out/lib/VESTA/img/logo@2x.png $out/share/icons/hicolor/256x256/apps/VESTA.png
+
+      runHook postInstall
+    '';
+
+    # Wrap GSettings/XDG_DATA_DIRS into a single wrapper.
+    postFixup = ''
+      makeWrapper $out/lib/VESTA/VESTA $out/bin/VESTA "''${gappsWrapperArgs[@]}"
+    '';
+
+    desktopItems = [
+      (makeDesktopItem {
+        name = "vesta";
+        comment = meta.description;
+        desktopName = "VESTA";
+        genericName = "VESTA";
+        exec = "VESTA %u";
+        icon = "VESTA";
+        categories = [ "Science" ];
+        mimeTypes = [
+          "chemical/x-cif"
+          "chemical/x-pdb"
+          "chemical/x-xyz"
+        ];
+      })
+    ];
+  };
+
+  darwinArgs = {
+    nativeBuildInputs = [
+      _7zz
+    ];
+    src = fetchurl {
+      url = "https://jp-minerals.org/vesta/archives/${version}/VESTA.dmg";
+      hash = "sha256-L8vj3MNwHo3m5wP1lByNjHZ4VTVOWSm0Aiw1ItosbSw=";
+    };
+    sourceRoot = "VESTA/VESTA";
+    installPhase = ''
+      runHook preInstall
+
+      mkdir -p $out/Applications
+      cp -r *.app $out/Applications
+
+      runHook postInstall
+    '';
+  };
+    in {
+
+
+      vesta = stdenvNoCC.mkDerivation (
+        { inherit pname version meta; } // linuxArgs
+      );
+
+      default = inputs.self.packages.${system}.vesta;
+    });
+  };
+}
